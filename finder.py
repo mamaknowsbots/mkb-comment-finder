@@ -224,20 +224,22 @@ def draft(m):
            if voice_text() else "")
         + f"POST (found under #{', #'.join(m['tags'])}; posted {m['age_h']:.0f} hours ago; "
         f"{m['comments_count']} comments; type {m.get('media_type', 'unknown')}):\n"
-        f"<caption>\n{caption}\n</caption>"
+        f"<caption>\n{caption}\n</caption>\n\n"
+        "Reply only by calling the submit_comments tool."
     )
     payload = {
         "model": os.environ.get("CLAUDE_MODEL") or CONFIG["claude_model"],
         "max_tokens": 900,
         "system": SYSTEM,
         "messages": [{"role": "user", "content": user}],
-        # A forced tool call returns clean structured data, so quote marks inside
-        # a comment can never break the reply.
+        # A tool call returns clean structured data, so quote marks inside a comment
+        # can never break the reply. (This model doesn't allow forcing the tool,
+        # so the prompt asks for it and we retry if it's missing.)
         "tools": [DRAFT_TOOL],
-        "tool_choice": {"type": "tool", "name": "submit_comments"},
+        "tool_choice": {"type": "auto"},
     }
     last = None
-    for _ in range(2):  # one retry
+    for _ in range(3):  # two retries
         r = requests.post(
             "https://api.anthropic.com/v1/messages",
             headers={
@@ -251,6 +253,8 @@ def draft(m):
         body = r.json()
         if r.status_code != 200:
             last = RuntimeError(f"Claude API error: {body.get('error', body)}")
+            if r.status_code == 400:  # a bad request won't fix itself on retry
+                break
             continue
         for b in body.get("content", []):
             if b.get("type") == "tool_use" and isinstance(b.get("input"), dict):
@@ -530,15 +534,21 @@ def main():
     print(f"{len(posts)} posts found, {len(candidates)} fresh candidates")
 
     drafted, skipped = [], []
+    failures = 0
     for m in candidates:
         if len(drafted) >= CONFIG["max_posts"]:
+            break
+        if failures >= 3:  # something is wrong for every post, so stop instead of trying them all
+            PROBLEMS.append("Stopped after 3 failed drafts in a row.")
             break
         try:
             d = draft(m)
         except Exception as e:  # one bad post shouldn't stop the run
             print(f"  draft failed for {m['id']}: {e}")
             PROBLEMS.append(f"Claude: {e}")
+            failures += 1
             continue
+        failures = 0
         seen[m["id"]] = NOW.isoformat()
         if d.get("skip") or len(d.get("options", [])) < 2:
             skipped.append((m, d.get("reason") or "off-niche"))
