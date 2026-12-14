@@ -2,11 +2,12 @@ name: Daily comment list
 
 on:
   schedule:
-    - cron: "17 11 * * *"
-  workflow_dispatch:
+    - cron: "41 11 * * *"   # morning list: 6:41 am Eastern in winter, 7:41 am in summer (cron is UTC)
+    - cron: "37 0 * * *"    # evening list: 7:37 pm Eastern in winter, 8:37 pm in summer
+  workflow_dispatch:         # lets you run it any time from the Actions tab
 
 permissions:
-  contents: write
+  contents: write   # to save the list of posts already shown
   pages: write
   id-token: write
 
@@ -21,11 +22,14 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+
       - run: pip install -r requirements.txt
+
       - name: Find posts and draft comments
         run: python finder.py
         env:
@@ -33,6 +37,7 @@ jobs:
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           MY_FACTS: ${{ secrets.MY_FACTS }}
+
       - name: Remember which posts were shown
         run: |
           git config user.name "github-actions[bot]"
@@ -41,8 +46,13 @@ jobs:
           git commit -m "Update seen posts" || echo "Nothing new to save"
           git pull --rebase origin main || true
           git push || echo "Couldn't save seen posts this time"
-      - uses: actions/upload-pages-artifact@v3
+
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: site
+
+      - name: Wait a moment for GitHub to register the page files
+        run: sleep 15
+
       - id: deploy
         uses: actions/deploy-pages@v4
