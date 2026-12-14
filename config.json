@@ -1,0 +1,26 @@
+{
+  "graph_version": "v27.0",
+  "claude_model": "claude-sonnet-5-5",
+  "hashtags": [
+    "aiformoms",
+    "aiformums",
+    "aiforparents",
+    "momai",
+    "mentalload",
+    "workingmom",
+    "workingmomlife",
+    "momhacks",
+    "mealplanning",
+    "familyorganization"
+  ],
+  "max_age_hours": 24,
+  "max_comments": 30,
+  "max_posts": 10,
+  "skip_words": [
+    "giveaway",
+    "sponsored",
+    "#ad",
+    "discount code",
+    "link in bio to shop"
+  ]
+}
