@@ -29,6 +29,8 @@ SITE_DIR = ROOT / "site"
 DEMO = os.environ.get("DEMO") == "1"
 
 NOW = dt.datetime.now(dt.timezone.utc)
+PROBLEMS = []  # shown on the page so you never need the GitHub log
+STATS = {"found": 0, "fresh": 0}
 
 
 # ---------------------------------------------------------------- state
@@ -85,8 +87,9 @@ def fetch_posts():
                 fields="id,caption,media_type,comments_count,like_count,permalink,timestamp",
                 limit=50,
             )
-        except RuntimeError as e:
+        except Exception as e:
             print(f"  #{tag}: {e}")
+            PROBLEMS.append(f"Instagram, #{tag}: {e}")
             continue
         items = data.get("data", [])
         print(f"  #{tag}: {len(items)} posts")
@@ -245,6 +248,10 @@ main{max-width:640px;margin:auto;padding:8px 16px 48px;display:grid;gap:14px}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
 .empty{text-align:center;color:var(--sub);padding:40px 16px;border:1px dashed var(--line);border-radius:18px}
 .skipped{font-size:13px;color:var(--sub)}
+.problems{background:var(--blush);border-radius:18px;padding:16px 18px;font-size:14px}
+.problems ul{margin:8px 0;padding-left:18px;overflow-wrap:anywhere}
+.problems p{margin:0;color:var(--sub)}
+.stats{font-size:13px;color:var(--sub);text-align:center;margin:4px 0 0}
 .skipped summary{cursor:pointer;min-height:40px;display:flex;align-items:center;color:var(--sage);font-weight:500}
 .skipped li{margin:4px 0}
 :focus-visible{outline:2px solid var(--clay);outline-offset:2px}
@@ -332,6 +339,14 @@ def build_page(drafted, skipped):
         '<p class="empty">Nothing new worth commenting on right now. Check your Following feed instead.</p>'
     )
     skip_html = ""
+    if PROBLEMS:
+        uniq = list(dict.fromkeys(PROBLEMS))[:8]
+        items = "".join(f"<li>{html.escape(p[:300])}</li>" for p in uniq)
+        cards = (f'<div class="problems"><b>Something went wrong</b><ul>{items}</ul>'
+                 f'<p>Send a screenshot of this box to Claude to fix it.</p></div>') + cards
+    stats = (f'<p class="stats">{STATS["found"]} posts found under your hashtags, '
+             f'{STATS["fresh"]} fresh enough with few enough comments.</p>')
+    cards = cards + stats
     if skipped:
         items = "".join(
             f'<li>{html.escape((m.get("caption") or "")[:70])}... ({html.escape(reason)})</li>'
@@ -391,8 +406,10 @@ def main():
     seen = {k: v for k, v in seen.items() if v >= cutoff}
 
     print("Fetching posts...")
-    candidates = pick_candidates(fetch_posts(), seen)
-    print(f"{len(candidates)} fresh candidates")
+    posts = fetch_posts()
+    candidates = pick_candidates(posts, seen)
+    STATS["found"], STATS["fresh"] = len(posts), len(candidates)
+    print(f"{len(posts)} posts found, {len(candidates)} fresh candidates")
 
     drafted, skipped = [], []
     for m in candidates:
@@ -402,6 +419,7 @@ def main():
             d = draft(m)
         except Exception as e:  # one bad post shouldn't stop the run
             print(f"  draft failed for {m['id']}: {e}")
+            PROBLEMS.append(f"Claude: {e}")
             continue
         seen[m["id"]] = NOW.isoformat()
         if d.get("skip") or len(d.get("options", [])) < 2:
