@@ -134,8 +134,17 @@ def pick_candidates(posts, seen):
         if m["age_h"] > CONFIG["max_age_hours"] or m["comments_count"] > CONFIG["max_comments"]:
             continue
         keep.append(m)
-    # Fewest comments first, then newest: that is where an early comment gets seen.
-    keep.sort(key=lambda m: (m["comments_count"], m["age_h"]))
+    # 1. Posts under the AI-mom hashtags come before workingmom, mentalload and the rest.
+    # 2. Within each group, posts that are picking up likes fast but have few comments come
+    #    first: lots of people are seeing them, and a comment there sits near the top.
+    #    Posts nobody is liking sink to the bottom.
+    ai = {t.lower() for t in CONFIG.get("ai_hashtags", [])}
+    for m in keep:
+        m["like_count"] = m.get("like_count", 0) or 0
+        m["ai_tag"] = any(t.lower() in ai for t in m["tags"])
+        momentum = m["like_count"] / max(m["age_h"], 1)  # likes per hour
+        m["score"] = momentum / (m["comments_count"] + 1)
+    keep.sort(key=lambda m: (not m["ai_tag"], -m["score"], m["age_h"]))
     return keep
 
 
@@ -183,6 +192,11 @@ How to build each comment:
 - Never correct or one-up the creator.
 
 Comment rules:
+- The first sentence is all most people see before "... more", so make it the most specific,
+  interesting line in the comment (the moment, the confession, the tool that helped). Never a
+  generic opener like "There is so much about this that feels so relatable."
+- When sharing what helped, name the AI tool or what she automated. That is what makes other
+  moms curious enough to tap her profile.
 - Funny remarks: 1 to 2 sentences. Warm or story comments: 2 to 5 sentences, line breaks
   between thoughts are fine, shorter than her longest example.
 - Never open with "Great post", "Love this", "So true", "Needed this", "This!", the creator's name,
@@ -323,6 +337,8 @@ main{max-width:640px;margin:auto;padding:8px 16px 48px;display:grid;gap:14px}
 .card.gone{display:none}
 .showgone{background:none;border:0;color:var(--sage);font:500 14px Montserrat,sans-serif;min-height:44px;justify-self:center}
 .dismiss{color:var(--sub)}
+.weekbox{text-align:center;margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+.weekbox p{font-size:13px;color:var(--sub);margin:8px 0 0}
 .meta{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 .tag{font-size:12px;font-weight:500;padding:3px 10px;border-radius:999px;background:var(--soft);color:var(--sage)}
 .cap{margin:0 0 6px;font-size:14px;color:var(--sub);white-space:pre-line;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
@@ -335,7 +351,7 @@ main{max-width:640px;margin:auto;padding:8px 16px 48px;display:grid;gap:14px}
 .why{margin:10px 0 0;font-size:13px;color:var(--sub)}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 .btn{min-height:44px;padding:0 18px;border-radius:999px;border:1px solid transparent;font:500 14px Montserrat,sans-serif;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;cursor:pointer}
-.copy{background:var(--sage);color:var(--on)}
+.copy,.weekbtn{background:var(--sage);color:var(--on)}
 .open{background:transparent;border-color:var(--line);color:var(--ink)}
 .copy.ok{background:var(--clay);color:#fff}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
@@ -361,12 +377,26 @@ main{max-width:640px;margin:auto;padding:8px 16px 48px;display:grid;gap:14px}
 __CARDS__
 __SKIPPED__
 <button class="showgone" id="showgone" type="button" hidden></button>
+<div class="weekbox"><button class="btn weekbtn" id="copyweek" type="button">Copy my week</button>
+<p id="weeknote">Copies the posts you marked done in the last 7 days, to paste to Claude.</p></div>
 </main>
 <script>
 {
 const day = document.getElementById('when').dataset.ts.slice(0,10);
 const key = id => 'mkb-done-' + day + '-' + id;
 const gkey = id => 'mkb-gone-' + id;
+const LOG = 'mkb-log';
+function readLog(){ try { return JSON.parse(localStorage.getItem(LOG) || '[]'); } catch (e) { return []; } }
+function writeLog(l){ try { localStorage.setItem(LOG, JSON.stringify(l.slice(-300))); } catch (e) {} }
+function logDone(c){
+  const d = c.dataset; let used = '';
+  try { used = localStorage.getItem('mkb-used-' + d.id) || ''; } catch (e) {}
+  const l = readLog().filter(x => x.id !== d.id);
+  l.push({id: d.id, at: new Date().toISOString(), url: d.url, likes: d.likes, comments: d.comments,
+          age: d.age, tags: d.tags, cap: d.cap, used: used});
+  writeLog(l);
+}
+function unlogDone(c){ writeLog(readLog().filter(x => x.id !== c.dataset.id)); }
 const showBtn = document.getElementById('showgone');
 function goneCount(){
   const n = cards.filter(c => c.classList.contains('gone')).length;
@@ -390,6 +420,7 @@ document.addEventListener('click', async e => {
     const text = b.closest('.opt').querySelector('p').textContent;
     try { await navigator.clipboard.writeText(text); }
     catch (err) { const r = document.createRange(); r.selectNodeContents(b.closest('.opt').querySelector('p')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+    try { localStorage.setItem('mkb-used-' + b.closest('.card').dataset.id, text); } catch (err) {}
     b.textContent = 'Copied'; b.classList.add('ok');
     setTimeout(() => { b.textContent = 'Copy'; b.classList.remove('ok'); }, 1800);
   }
@@ -397,6 +428,20 @@ document.addEventListener('click', async e => {
     const c = b.closest('.card'); c.classList.add('gone');
     try { localStorage.setItem(gkey(c.dataset.id), '1'); } catch (err) {}
     progress();
+  }
+  if (b.id === 'copyweek') {
+    const since = Date.now() - 7 * 864e5;
+    const items = readLog().filter(x => Date.parse(x.at) >= since);
+    const note = document.getElementById('weeknote');
+    if (!items.length) { note.textContent = 'Nothing yet. Tap Mark done after you post a comment.'; return; }
+    const text = 'MY COMMENT WEEK (' + items.length + ' posts)\\n\\n' + items.map((x, i) =>
+      (i + 1) + '. ' + new Date(x.at).toLocaleString([], {weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}) +
+      '\\nPost: ' + x.url + '\\nWhen I commented: ' + x.likes + ' likes, ' + x.comments + ' comments, posted ' + x.age + ' ' + x.tags +
+      '\\nCaption: ' + x.cap + '\\nDraft I copied: ' + (x.used || '(none, I wrote my own)')).join('\\n\\n');
+    try { await navigator.clipboard.writeText(text); b.textContent = 'Copied ' + items.length + ' posts'; }
+    catch (err) { note.textContent = 'Copy failed. Try again.'; }
+    setTimeout(() => { b.textContent = 'Copy my week'; }, 2500);
+    return;
   }
   if (b.id === 'showgone') {
     for (const c of cards) if (c.classList.contains('gone')) {
@@ -408,6 +453,7 @@ document.addEventListener('click', async e => {
   if (b.classList.contains('mark')) {
     const c = b.closest('.card'); c.classList.toggle('done');
     try { c.classList.contains('done') ? localStorage.setItem(key(c.dataset.id), '1') : localStorage.removeItem(key(c.dataset.id)); } catch (err) {}
+    c.classList.contains('done') ? logDone(c) : unlogDone(c);
     b.textContent = c.classList.contains('done') ? 'Undo' : 'Mark done';
     progress();
   }
@@ -432,6 +478,7 @@ def card_html(m, d):
     tags = "".join(f'<span class="tag">#{e(t)}</span>' for t in m["tags"][:3])
     meta = (
         f'<span class="tag">{age_label(m["age_h"])}</span>'
+        f'<span class="tag">{m.get("like_count", 0)} likes</span>'
         f'<span class="tag">{m["comments_count"]} comment{"" if m["comments_count"] == 1 else "s"}</span>{tags}'
     )
     opts = ""
@@ -445,7 +492,10 @@ def card_html(m, d):
 
     why = f'<p class="why">{e(d["why"])}</p>' if d.get("why") else ""
     return (
-        f'<article class="card" data-id="{e(m["id"])}"><div class="meta">{meta}</div>'
+        f'<article class="card" data-id="{e(m["id"])}" data-url="{e(m["permalink"])}" '
+        f'data-likes="{m.get("like_count", 0)}" data-comments="{m["comments_count"]}" '
+        f'data-age="{age_label(m["age_h"])}" data-tags="{e(" ".join("#" + t for t in m["tags"]))}" '
+        f'data-cap="{e((m.get("caption") or "")[:140])}"><div class="meta">{meta}</div>'
         f'<p class="cap">{e(m.get("caption") or "")}</p><button class="more" type="button">Show more</button>'
         f"{opts}{why}"
         f'<div class="actions"><a class="btn open" href="{e(m["permalink"])}" target="_blank" rel="noopener">Open post</a>'
