@@ -5,9 +5,5 @@ And I set up an automation so our calendar is sent to my husband (and myself) ev
 Both of us had to be willing to make some changes and it's still a work in progress but it's been so worth it!
 Love the idea of personal development at home! That's exactly what it is. For both spouses.
 
-Comment 2 (on a reel about Christmas shopping never being finished when you're a mum):
-Yes. 🙌 it took becoming a mom to understand why my mom always hated Christmas.
-I will say this year I had ChatGPT keep track of everything I needed to buy and had it send me suggestions and that had been a game changer! I'm forever trying to find more Christmas mom hacks!
-
-Comment 3 (on a reel about a working mom who "did nothing this year" because she actually did everything: full-time work, babies, school parties, dinner every night):
+Comment 2 (on a reel about a working mom who "did nothing this year" because she actually did everything: full-time work, babies, school parties, dinner every night):
 My favorite part is that we find ways to be in the moments that matter. I'll find a way to make it to the fourth school Christmas party so I can see the look on their faces when mama shows up.
