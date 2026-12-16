@@ -40,7 +40,7 @@ you tap **Copy**, tap **Open post**, paste into Instagram, edit if you like, and
    your page link.
 5. On your iPhone, open the link in Safari, tap **Share → Add to Home Screen**.
 
-It then runs every morning at about 6:15 am Eastern (5:15 am in summer). Change the time in
+It runs twice a day, at about 6:41 am and 7:37 pm Eastern (an hour later in summer). Change the time in
 `.github/workflows/daily.yml`.
 
 ## Privacy
